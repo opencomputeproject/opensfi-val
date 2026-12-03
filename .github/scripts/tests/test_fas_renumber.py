@@ -1,0 +1,510 @@
+"""Tests for .github/scripts/fas_renumber.py.
+
+Run from the repository root:  python -m pytest .github/scripts/tests
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import fas_renumber as fr  # noqa: E402
+
+REPO_FAS = Path(__file__).resolve().parents[3] / "docs" / "fas"
+MAIN = fr.MAIN_NAME
+
+MAIN_TEXT = """\
+# Version History
+
+| Date | Notes |
+|------|-------|
+| 02 JUN | Added [Chapter 3 - Beta](chapters/beta.md#3-beta) and Appendix A. |
+
+# Acknowledgements
+
+Thanks.
+
+# 1. Compliance
+
+## 1.1. Openness
+
+Open.
+
+## 1.2. Efficiency
+
+Efficient.
+
+# 2. Alpha
+
+[Read this chapter →](chapters/alpha.md)
+
+# 3. Beta
+
+[Read this chapter →](chapters/beta.md)
+
+# 4. Gamma
+
+[Read this chapter →](chapters/gamma.md)
+
+# Appendix A - Extra Stuff
+
+[Read this chapter →](chapters/appendix-a-extra-stuff.md)
+
+# Appendix B - More Stuff
+
+[Read this chapter →](chapters/appendix-b-more-stuff.md)
+"""
+
+ALPHA = """\
+# 2. Alpha
+
+## 2.1. First
+
+Text.
+
+## 2.2. Second
+
+Text.
+"""
+
+BETA = """\
+# 3. Beta
+
+## 3.1. One
+
+![Figure 3-1: A picture](../media/p.png)
+
+**Figure 3-1: A picture**
+
+## 3.2. Two
+
+See Section 2.1 and [Appendix A - Extra
+Stuff](appendix-a-extra-stuff.md#appendix-a---extra-stuff) and Appendix B.
+The diagram ([Figure
+3-1](beta.md#3-beta)) shows it. Go to [3.2. Two](beta.md#32-two).
+
+```c
+# 9. Not a heading
+/* Figure 3-1 and Section 2.1 inside code stay as they are */
+```
+"""
+
+GAMMA = """\
+# 4. Gamma
+
+## 4.1. Sub
+
+### 4.1.1. Deep
+
+### 4.1.2. Deeper
+
+## 4.2. Sub two
+"""
+
+APP_A = "# Appendix A - Extra Stuff\n\nBody.\n"
+APP_B = "# Appendix B - More Stuff\n\nBody.\n"
+
+
+def write_tree(root: Path, main_text=MAIN_TEXT, **extra) -> Path:
+    fas = root / "fas"
+    (fas / "chapters").mkdir(parents=True)
+    (fas / MAIN).write_text(main_text, encoding="utf-8")
+    files = {
+        "alpha.md": ALPHA,
+        "beta.md": BETA,
+        "gamma.md": GAMMA,
+        "appendix-a-extra-stuff.md": APP_A,
+        "appendix-b-more-stuff.md": APP_B,
+    }
+    files.update(extra)
+    for name, text in files.items():
+        (fas / "chapters" / name).write_text(text, encoding="utf-8")
+    return fas
+
+
+def read(fas: Path, name: str = MAIN) -> str:
+    path = fas / name if name == MAIN else fas / "chapters" / name
+    return path.read_text(encoding="utf-8")
+
+
+def apply(fas: Path) -> fr.Plan:
+    plan = fr.build_plan(fas)
+    assert not plan.errors, plan.errors
+    for path, (_, new) in plan.changes.items():
+        path.write_text(new, encoding="utf-8")
+    return plan
+
+
+@pytest.fixture
+def tree(tmp_path):
+    """A normalised tree: navigation generated, numbering consistent."""
+    fas = write_tree(tmp_path)
+    apply(fas)
+    return fas
+
+
+def insert_chapter(fas: Path, before: str, heading: str, filename: str, body: str):
+    """Add a chapter stub before the main-file heading `before`, plus its file."""
+    text = read(fas)
+    stub = f"{heading}\n\n[Read this chapter →](chapters/{filename})\n\n"
+    marker = f"# {before}\n"
+    assert marker in text
+    (fas / MAIN).write_text(text.replace(marker, stub + marker, 1), encoding="utf-8")
+    (fas / "chapters" / filename).write_text(body, encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# Helpers
+
+
+@pytest.mark.parametrize(
+    "heading, slug",
+    [
+        ("8.1. InitializeSilicon()", "81-initializesilicon"),
+        ("5. Introducing - openSFI", "5-introducing---opensfi"),
+        (
+            "Appendix H- Deprecating SoCID from the openSFI API",
+            "appendix-h--deprecating-socid-from-the-opensfi-api",
+        ),
+        ("9.3.5. OSIP.OSL — OS Launch Phase", "935-osiposl--os-launch-phase"),
+        ("Appendix C - Unified Enumerated Stages List",
+         "appendix-c---unified-enumerated-stages-list"),
+    ],
+)
+def test_slugify_matches_github(heading, slug):
+    assert fr.slugify(heading) == slug
+
+
+def test_slugs_add_duplicate_suffixes():
+    assert fr.slugs(["Notes", "Other", "Notes", "Notes"]) == [
+        "notes", "other", "notes-1", "notes-2",
+    ]
+
+
+def test_iter_headings_ignores_code_fences():
+    lines = ["# One", "```", "# not a heading", "```", "## Two", "text"]
+    assert list(fr.iter_headings(lines)) == [(0, 1, "One"), (4, 2, "Two")]
+
+
+# --------------------------------------------------------------------------
+# No-op and idempotence
+
+
+def test_real_spec_tree_is_consistent():
+    """The checked-in Markdown must already be numbered consistently."""
+    plan = fr.build_plan(REPO_FAS)
+    assert plan.errors == []
+    assert list(plan.changes) == [], [p.name for p in plan.changes]
+
+
+def test_normalising_is_idempotent(tree):
+    plan = fr.build_plan(tree)
+    assert plan.errors == [] and plan.changes == {}
+
+
+def test_navigation_format(tree):
+    top = read(tree, "beta.md").split("\n")[0]
+    assert top == (
+        "[← 2. Alpha](alpha.md) | "
+        f"[↑ Back to the specification](../{MAIN}#3-beta) | "
+        "[4. Gamma →](gamma.md)"
+    )
+    # Same line repeated at the bottom, after a rule.
+    assert read(tree, "beta.md").rstrip("\n").endswith("---\n\n" + top)
+
+
+def test_navigation_edges(tree):
+    # Chapter 2 points back at chapter 1, which lives in the main file.
+    alpha = read(tree, "alpha.md").split("\n")[0]
+    assert alpha.startswith(f"[← 1. Compliance](../{MAIN}#1-compliance) | ")
+    # The last appendix has no "next" link.
+    last = read(tree, "appendix-b-more-stuff.md").split("\n")[0]
+    assert last.endswith(f"#appendix-b---more-stuff)")
+    assert "→" not in last
+    # The first appendix links forward and back.
+    first = read(tree, "appendix-a-extra-stuff.md").split("\n")[0]
+    assert "[← 4. Gamma](gamma.md)" in first
+    assert "[Appendix B - More Stuff →](appendix-b-more-stuff.md)" in first
+
+
+# --------------------------------------------------------------------------
+# Inserting a chapter
+
+
+@pytest.fixture
+def with_new_chapter(tree):
+    insert_chapter(
+        tree, "3. Beta", "# 99. Brand New", "brand-new.md",
+        "# 99. Brand New\n\n## 99.1. Part\n\nSee Section 3.2.\n",
+    )
+    plan = apply(tree)
+    return tree, plan
+
+
+def test_insert_renumbers_chapter_headings(with_new_chapter):
+    fas, _ = with_new_chapter
+    main = read(fas)
+    for heading in ["# 2. Alpha", "# 3. Brand New", "# 4. Beta", "# 5. Gamma"]:
+        assert heading in main
+    assert "# 99." not in main
+    assert read(fas, "beta.md").startswith("[← 3. Brand New](brand-new.md)")
+    assert "# 4. Beta" in read(fas, "beta.md")
+
+
+def test_insert_recounts_subheadings(with_new_chapter):
+    fas, _ = with_new_chapter
+    assert "## 4.1. One" in read(fas, "beta.md")
+    assert "## 4.2. Two" in read(fas, "beta.md")
+    gamma = read(fas, "gamma.md")
+    for h in ["## 5.1. Sub", "### 5.1.1. Deep", "### 5.1.2. Deeper", "## 5.2. Sub two"]:
+        assert h in gamma
+    assert "## 3.1. Part" in read(fas, "brand-new.md")
+
+
+def test_insert_creates_navigation_for_new_file(with_new_chapter):
+    fas, _ = with_new_chapter
+    lines = read(fas, "brand-new.md").split("\n")
+    expected = (
+        "[← 2. Alpha](alpha.md) | "
+        f"[↑ Back to the specification](../{MAIN}#3-brand-new) | "
+        "[4. Beta →](beta.md)"
+    )
+    assert lines[0] == expected
+    assert lines[-2] == expected and lines[-3] == "" and lines[-4] == "---"
+
+
+def test_insert_updates_neighbour_navigation(with_new_chapter):
+    fas, _ = with_new_chapter
+    assert "[3. Brand New →](brand-new.md)" in read(fas, "alpha.md").split("\n")[0]
+    assert "[← 3. Brand New](brand-new.md)" in read(fas, "beta.md").split("\n")[0]
+    assert "[← 4. Beta](beta.md)" in read(fas, "gamma.md").split("\n")[0]
+
+
+def test_insert_updates_captions_and_references(with_new_chapter):
+    fas, _ = with_new_chapter
+    beta = read(fas, "beta.md")
+    assert "![Figure 4-1: A picture]" in beta
+    assert "**Figure 4-1: A picture**" in beta
+    # A link text wrapped across a line is updated too, whitespace kept.
+    assert "([Figure\n4-1](beta.md#4-beta))" in beta
+    # Section references follow the heading they pointed at.
+    assert "See Section 2.1 " in beta
+    assert "See Section 4.2." in read(fas, "brand-new.md")
+
+
+def test_insert_updates_anchors_and_link_text(with_new_chapter):
+    fas, _ = with_new_chapter
+    beta = read(fas, "beta.md")
+    assert "[4.2. Two](beta.md#42-two)" in beta
+    assert "(beta.md#4-beta)" in beta
+
+
+def test_insert_leaves_code_fences_alone(with_new_chapter):
+    fas, _ = with_new_chapter
+    beta = read(fas, "beta.md")
+    assert "# 9. Not a heading" in beta
+    assert "Figure 3-1 and Section 2.1 inside code stay as they are" in beta
+
+
+def test_insert_keeps_table_text_but_fixes_its_anchor(with_new_chapter):
+    fas, _ = with_new_chapter
+    row = [l for l in read(fas).split("\n") if l.startswith("| 02 JUN")][0]
+    # The historical text is untouched; only the link target follows the heading.
+    assert row == (
+        "| 02 JUN | Added [Chapter 3 - Beta](chapters/beta.md#4-beta) and Appendix A. |"
+    )
+
+
+def test_second_run_after_insert_changes_nothing(with_new_chapter):
+    fas, _ = with_new_chapter
+    plan = fr.build_plan(fas)
+    assert plan.errors == [] and plan.changes == {}
+
+
+def test_number_typed_by_contributor_does_not_matter(tree):
+    insert_chapter(tree, "3. Beta", "# 2. Typed Wrong", "new.md", "# Typed Wrong\n")
+    apply(tree)
+    assert "# 3. Typed Wrong" in read(tree)
+    assert read(tree, "new.md").split("\n")[2] == "# 3. Typed Wrong"
+
+
+def test_unnumbered_new_chapter_gets_a_number(tree):
+    insert_chapter(tree, "3. Beta", "# Shiny", "shiny.md", "# Shiny\n\n## 1. Part\n")
+    apply(tree)
+    assert "# 3. Shiny" in read(tree)
+    assert "## 3.1. Part" in read(tree, "shiny.md")
+
+
+# --------------------------------------------------------------------------
+# Removing and reordering
+
+
+def test_removing_a_chapter_closes_the_gap(tree):
+    text = read(tree).replace("# 3. Beta\n\n[Read this chapter →](chapters/beta.md)\n\n", "")
+    (tree / MAIN).write_text(text, encoding="utf-8")
+    apply(tree)
+    assert "# 3. Gamma" in read(tree)
+    assert "## 3.1. Sub" in read(tree, "gamma.md")
+    assert "[← 2. Alpha](alpha.md)" in read(tree, "gamma.md").split("\n")[0]
+
+
+def test_subheading_duplicates_are_recounted(tree):
+    (tree / "chapters" / "alpha.md").write_text(
+        "# 2. Alpha\n\n## 2.1. A\n\n## 2.1. B\n\n### 2.1.1. C\n\n## 2.7. D\n",
+        encoding="utf-8",
+    )
+    apply(tree)
+    alpha = read(tree, "alpha.md")
+    for h in ["## 2.1. A", "## 2.2. B", "### 2.2.1. C", "## 2.3. D"]:
+        assert h in alpha
+
+
+def test_unnumbered_subheadings_are_left_alone(tree):
+    (tree / "chapters" / "alpha.md").write_text(
+        "# 2. Alpha\n\n## Notes\n\n## 2.1. A\n\n## Extra\n\n## 2.2. B\n", encoding="utf-8"
+    )
+    plan = apply(tree)
+    assert plan.warnings == []
+    alpha = read(tree, "alpha.md")
+    assert "## Notes" in alpha and "## Extra" in alpha
+    assert "## 2.1. A" in alpha and "## 2.2. B" in alpha
+
+
+# --------------------------------------------------------------------------
+# Appendices
+
+
+def test_inserting_an_appendix_shifts_letters(tree):
+    text = read(tree).replace(
+        "# Appendix B - More Stuff",
+        "# Appendix Z - Inserted\n\n[Read this chapter →](chapters/ins.md)\n\n# Appendix B - More Stuff",
+    )
+    (tree / MAIN).write_text(text, encoding="utf-8")
+    (tree / "chapters" / "ins.md").write_text("# Appendix Z - Inserted\n", encoding="utf-8")
+    apply(tree)
+    assert "# Appendix B - Inserted" in read(tree)
+    assert "# Appendix C - More Stuff" in read(tree)
+    assert read(tree, "appendix-b-more-stuff.md").startswith("[← Appendix B - Inserted]")
+    # Prose and link text follow the appendix they named.
+    beta = read(tree, "beta.md")
+    assert "[Appendix A - Extra\nStuff](appendix-a-extra-stuff.md" in beta
+    assert "and Appendix C." in beta
+    # The table row is historical text: untouched.
+    assert "and Appendix A. |" in read(tree)
+
+
+def test_appendix_heading_without_letter_gets_one(tree):
+    text = read(tree).replace("# Appendix B - More Stuff", "# Appendix - More Stuff")
+    (tree / MAIN).write_text(text, encoding="utf-8")
+    apply(tree)
+    assert "# Appendix B - More Stuff" in read(tree)
+
+
+# --------------------------------------------------------------------------
+# Warnings and errors
+
+
+def test_mismatched_caption_is_reported_and_left_alone(tree):
+    (tree / "chapters" / "gamma.md").write_text(
+        GAMMA + "\nTable 9-1: Wrong chapter.\n", encoding="utf-8"
+    )
+    plan = fr.build_plan(tree)
+    assert any("Table 9-1" in w and "does not match chapter 4" in w for w in plan.warnings)
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    apply(tree)
+    assert "Table 9-1: Wrong chapter." in read(tree, "gamma.md")
+
+
+def test_dangling_section_reference_warns(tree):
+    alpha = tree / "chapters" / "alpha.md"
+    alpha.write_text(
+        alpha.read_text(encoding="utf-8").replace("Text.", "See Section 42.7.", 1),
+        encoding="utf-8",
+    )
+    plan = fr.build_plan(tree)
+    assert any("Section 42.7" in w for w in plan.warnings)
+    assert plan.changes == {}  # nothing to rewrite; the reference is left as written
+
+
+def test_ambiguous_section_reference_is_left_alone(tree):
+    # Two headings both numbered 2.1 (a contributor forgot to renumber).
+    insert_chapter(tree, "3. Beta", "# 2. Twin", "twin.md", "# 2. Twin\n\n## 2.1. Dup\n")
+    (tree / "chapters" / "gamma.md").write_text(GAMMA + "\nSee Section 2.1.\n", encoding="utf-8")
+    plan = fr.build_plan(tree)
+    assert any("ambiguous" in w and "Section 2.1" in w for w in plan.warnings)
+
+
+def test_missing_chapter_file_is_an_error(tree):
+    (tree / "chapters" / "gamma.md").unlink()
+    plan = fr.build_plan(tree)
+    assert any("gamma.md" in e for e in plan.errors)
+    assert plan.changes == {}
+
+
+def test_chapter_after_appendix_is_an_error(tree):
+    text = read(tree) + "\n# 5. Late\n\n[Read this chapter →](chapters/alpha.md)\n"
+    (tree / MAIN).write_text(text, encoding="utf-8")
+    plan = fr.build_plan(tree)
+    assert any("after an appendix" in e for e in plan.errors)
+
+
+def test_same_file_used_twice_is_an_error(tree):
+    insert_chapter(tree, "3. Beta", "# Twice", "alpha.md", ALPHA)
+    plan = fr.build_plan(tree)
+    assert any("same file alpha.md" in e for e in plan.errors)
+
+
+def test_missing_main_file_is_an_error(tmp_path):
+    plan = fr.build_plan(tmp_path)
+    assert plan.errors and "Main file not found" in plan.errors[0]
+
+
+def test_title_mismatch_between_main_and_file_warns(tree):
+    (tree / "chapters" / "alpha.md").write_text(
+        "# 2. Alpha Renamed\n\n## 2.1. First\n", encoding="utf-8"
+    )
+    plan = fr.build_plan(tree)
+    assert any("Alpha Renamed" in w and "differs" in w for w in plan.warnings)
+
+
+# --------------------------------------------------------------------------
+# Command line
+
+
+def test_cli_dry_run_prints_diff_and_does_not_write(tree, capsys):
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    before = read(tree, "gamma.md")
+    assert fr.main(["--fas-dir", str(tree)]) == 0
+    out = capsys.readouterr()
+    assert "+# 5. Gamma" in out.out or "+## 5.1. Sub" in out.out
+    assert "would change" in out.err
+    assert read(tree, "gamma.md") == before
+
+
+def test_cli_check_exit_codes(tree, capsys):
+    assert fr.main(["--fas-dir", str(tree), "--check"]) == 0
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    assert fr.main(["--fas-dir", str(tree), "--check"]) == 1
+
+
+def test_cli_write_applies_and_then_check_passes(tree, capsys):
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    assert fr.main(["--fas-dir", str(tree), "--write"]) == 0
+    assert "# 5. Gamma" in read(tree)
+    assert fr.main(["--fas-dir", str(tree), "--check"]) == 0
+    assert "Numbering is consistent." in capsys.readouterr().out
+
+
+def test_cli_error_exits_2_and_writes_nothing(tree, capsys):
+    (tree / "chapters" / "gamma.md").unlink()
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    assert fr.main(["--fas-dir", str(tree), "--write"]) == 2
+    assert "error:" in capsys.readouterr().err
+    assert "# 4. Gamma" in read(tree)
+
+
+def test_write_and_check_are_mutually_exclusive(tree):
+    with pytest.raises(SystemExit):
+        fr.main(["--fas-dir", str(tree), "--write", "--check"])
