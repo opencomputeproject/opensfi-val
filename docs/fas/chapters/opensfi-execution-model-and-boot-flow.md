@@ -36,7 +36,7 @@ following tables describe the diagram color convention.
 | Text (name/label) | Defined by the openSFI specification | Defined by host firmware |
 | Shape (procedure box) | Implemented by openSFI | Implemented by host firmware |
 
-*Table 10-1: Color scheme for diagram attributes.*
+*Table 9-1: Color scheme for diagram attributes.*
 
 | **Shape Color** | **Text Color** | **Meaning** |
 |:---|:---|:---|
@@ -45,7 +45,7 @@ following tables describe the diagram color convention.
 | **Black** | **Black** | Defined and implemented by host firmware |
 | **Green** | **Black** | Not used in this specification |
 
-*Table 10-2: Color combination examples.*
+*Table 9-2: Color combination examples.*
 
 ## 9.1. Mapping to Existing Host Firmware Implementations
 

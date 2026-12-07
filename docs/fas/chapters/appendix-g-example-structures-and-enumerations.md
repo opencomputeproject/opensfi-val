@@ -8,7 +8,7 @@ be informative, to give readers of this specification an idea of the
 intent of their usage within openSFI. They are not normative and readers
 should consult the original specification for details.
 
-## G.1 SMBIOS Records
+## G.1. SMBIOS Records
 
 The structures which describe SMBIOS records are described normatively
 in the DMTF System Management BIOS (SMBIOS) (DSP134) specification. The
@@ -42,7 +42,7 @@ compatibility with older SMBIOS
 
 parsers, US-ASCII characters should be used.
 
-### G.1.1 SMBIOS Record Header
+### G.1.1. SMBIOS Record Header
 
 The SMBIOS Record Header is a fixed size header which identifies the
 SMBIOS Record type, length and handle. This structure is listed here for
@@ -54,7 +54,7 @@ reference only.
 | Length | 0x01 | 0x01 | Specifies the length of the formatted area of the structure, starting at the Type field. The length of the structure’s string-set is not included. |
 | Handle | 0x02 | 0x02 | Specifies the structure’s handle, a unique 16-bit number in the range 0 to 0xFFFE (for version 2.0) or 0 to 0xFEFF (for version 2.1 and later). The handle numbers are not required to be contiguous. For version 2.1 and later, handle values in the range 0xFF00 to 0xFFFF are reserved for use by this specification.<br>If the system configuration changes, a previously assigned handle might no longer exist. However, after a handle has been assigned by the BIOS, the BIOS cannot reassign that handle number to another structure.<br>Unless otherwise specified, when referring to another structure’s handle, the value 0xFFFF is used to indicate that the referenced handle is not applicable or does not exist. |
 
-## Appendix G.2 Boot Modes
+## G.2. Boot Modes
 
 The enumerated values which describe the boot modes are described
 normatively in the UEFI\* Platform Initialization specification. The
@@ -106,7 +106,7 @@ non-volatile storage.
 reconstituting a system’s firmware devices when they have become
 corrupted. The corruption can be caused by various mechanisms.
 
-## Appendix G.3 PCI Extended Configuration Access Mechanism (ECAM)
+## G.3. PCI Extended Configuration Access Mechanism (ECAM)
 
 The structures which describe the MMIO address space used for access to
 PCI configuration space for the devices on a range of buses are
@@ -121,7 +121,7 @@ enumerated values in this section are for informative purposes only.
 | End Bus Number | 0x01 | 0x0b | Last bus number on the PCI bus. Must be greater than or equal to Start Bus Number. |
 | Reserved | 0x04 | 0x0c | Reserved Must be initialized to zero. |
 
-### G.3.1 XFERLIST_RESOURCE_DESCRIPTOR
+### G.3.1. XFERLIST_RESOURCE_DESCRIPTOR
 
 The resource descriptor transfer entry describes the resource properties
 of zero or more fixed, nonrelocatable resource ranges found on the
