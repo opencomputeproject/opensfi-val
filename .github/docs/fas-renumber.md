@@ -30,12 +30,12 @@ position does.**
 | It rewrites | Example |
 |---|---|
 | Chapter numbers and appendix letters, in the main file and in each chapter file | `# 8. API Definition` → `# 9. API Definition` |
-| Subheading numbers, recounted hierarchically (unnumbered subheadings are left alone) | `### 8.4.2. Foo` → `### 9.4.2. Foo` |
+| Subheading numbers, recounted hierarchically under their chapter or appendix. Unnumbered subheadings are left alone. | `### 8.4.2. Foo` → `### 9.4.2. Foo`; `## G.2. Boot Modes` → `## H.2. Boot Modes` |
 | The `previous \| up \| next` navigation line at the top and bottom of each chapter file, inserted if missing | `[← 8. API…](api-definition.md) \| [↑ Back to the specification](…) \| [10. …→](…)` |
 | Link anchors, in every file | `#8-api-definition` → `#9-api-definition` |
 | Link text that repeats a heading | `[8.2. Foo](…#82-foo)` → `[9.2. Foo](…#92-foo)` |
-| Figure and Table captions and references to them, including alt text and link text wrapped across lines | `Figure 9-1` → `Figure 10-1` |
-| `Chapter N`, `Section N.M`, and `Appendix X` references in prose | `Section 8.2` → `Section 9.2` |
+| Figure and Table captions and references to them, including alt text and link text wrapped across lines. A caption always takes the number of the chapter that contains it, whatever number it is written with. | `Figure 9-1` → `Figure 10-1`; `Table 10-1` in chapter 9 → `Table 9-1` |
+| `Chapter N`, `Section N.M`, `Appendix X`, and `Appendix X.N` references in prose | `Section 8.2` → `Section 9.2`; `Appendix G.2` → `Appendix H.2` |
 
 ### What it leaves alone
 
@@ -47,6 +47,16 @@ position does.**
 - **The wording of headings and titles.** Only numbers and letters change.
 - **Anything it cannot fix safely.** These are reported as warnings (see
   [Warnings and errors](#warnings-and-errors)).
+
+## Numbering style
+
+- A numbered heading always ends its number with a dot: `## 8.1. Title`,
+  `### G.3.1. Title`. The script adds the dot if it is missing.
+- Chapter headings use digits (`8.1.`). Subheadings inside an appendix use
+  the appendix letter (`G.1.`, `G.1.1.`). Top-level appendix headings carry a
+  letter but no number: `# Appendix G - Title`.
+- Number the subheadings however you like when you add one; the script
+  recounts them from their position.
 
 ## Usage
 
@@ -168,7 +178,7 @@ things a person has to look at.
 
 | Warning | What to do |
 |---|---|
-| A caption's chapter number does not match its chapter (for example `Table 10-1` in chapter 9) | Fix the caption by hand. The script leaves it unchanged, because it cannot tell which number is right. |
+| A caption defined in two chapters is referenced from a third file | Fix the reference by hand. The script corrects each caption in its own chapter but cannot tell which one the outside reference means. |
 | A `Section N.M` or `Chapter N` reference does not match any heading | The reference is already wrong. Fix it by hand. |
 | A `Section N.M` reference is ambiguous because two headings use the same number | Two headings share a number, so the script cannot tell which one is meant. Run `--write` to make the numbers unique, then fix the reference by hand. |
 | A chapter file's title differs from its heading in the main file | Make them match. The navigation uses the main file's heading. |

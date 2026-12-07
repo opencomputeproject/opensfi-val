@@ -47,15 +47,18 @@ MAIN_NAME = "open_silicon_firmware_interface_openSFI_specification.md"
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
-# "8.4.2. Title": number, optional trailing dot, rest (with its leading space).
-NUM_RE = re.compile(r"^(\d+(?:\.\d+)*)(\.?)(\s.*|)$")
+# Numbered headings: number, optional trailing dot, rest (with its leading space).
+NUM_RE = re.compile(r"^(\d+(?:\.\d+)*)(\.?)(\s.*|)$")  # "8.4.2. Title"
+SUBNUM_RE = re.compile(r"^([A-Z](?:\.\d+)+)(\.?)(\s.*|)$")  # "G.3.1. Title"
+ANY_NUM_RE = re.compile(r"^((?:\d+|[A-Z](?=\.\d))(?:\.\d+)*)(\.?)(\s.*|)$")
+LABEL_RE = re.compile(r"(?:\d+|[A-Z](?=\.\d))(?:\.\d+)*")  # a number inside link text
 APPX_RE = re.compile(r"^Appendix\b(?:\s+([A-Z])\b)?")
 FILE_LINK_RE = re.compile(r"\]\((?P<path>[^)#\s]+\.md)(?:#[^)\s]*)?\)")
 LINK_RE = re.compile(r"\[(?P<text>[^\[\]]*)\]\((?P<target>[^)\s]+)\)")
 CAPTION_DEF_RE = re.compile(r"(?:^|[\s*_>])(Figure|Table)\s+(\d+)-(\d+)\s*:")
 CAPTION_REF_RE = re.compile(r"\b(Figure|Table)(\s+)(\d+)-(\d+)\b")
-SECTION_REF_RE = re.compile(r"\b((?:Chapter|Section)s?\s+)(\d+(?:\.\d+)*)\b")
-APPX_REF_RE = re.compile(r"\b(Appendix\s+)([A-Z])\b")
+SECTION_REF_RE = re.compile(r"\b((?:Chapter|Section)s?\s+)(\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\b")
+APPX_REF_RE = re.compile(r"\b(Appendix\s+)([A-Z])((?:\.\d+)+)?\b")
 NAV_START = ("[←", "[↑")
 
 
@@ -73,6 +76,7 @@ class Entry:
     main_old: str  # heading text in the main file, as written
     main_new: str  # heading text in the main file, renumbered
     path: Path | None  # chapter file; None if the body is in the main file
+    main_idx: int  # line of the heading in the main file
 
 
 @dataclass
@@ -85,7 +89,8 @@ class Heading:
 
 @dataclass
 class Plan:
-    changes: dict = field(default_factory=dict)  # Path -> (old text, new text)
+    changes: dict = field(default_factory=dict)  # Path -> (old text, new text), LF newlines
+    eols: dict = field(default_factory=dict)  # Path -> "\n" or "\r\n", as found on disk
     warnings: list = field(default_factory=list)
     errors: list = field(default_factory=list)
 
@@ -153,6 +158,22 @@ def line_is_skipped(text: str, pos: int) -> bool:
     return text[start : start + 1] in ("|", "#")
 
 
+def read_file(path: Path, warnings: list) -> tuple[str, str]:
+    """Read a file as LF text and report its line ending ("\\n" or "\\r\\n")."""
+    raw = path.read_bytes().decode("utf-8")
+    crlf = raw.count("\r\n")
+    lf = raw.count("\n") - crlf
+    if crlf and lf:
+        warnings.append(f"{path.name}: mixed line endings; a rewrite will use only one")
+    return raw.replace("\r\n", "\n"), ("\r\n" if crlf >= lf and crlf else "\n")
+
+
+def write_plan(plan: "Plan") -> None:
+    """Write the changed files, keeping each file's original line ending."""
+    for path, (_, new) in plan.changes.items():
+        path.write_bytes(new.replace("\n", plan.eols[path]).encode("utf-8"))
+
+
 def relpath(target: Path, from_file: Path) -> str:
     return Path(os.path.relpath(target, from_file.parent)).as_posix()
 
@@ -199,14 +220,14 @@ def parse_main(lines, fas_dir: Path, errors: list) -> list[Entry]:
             m = NUM_RE.match(text)
             kind, old_label = "chapter", (m.group(1) if m else "")
             new = relabel_chapter(text, label)
-        entries.append(Entry(kind, label, old_label, text, new, path))
+        entries.append(Entry(kind, label, old_label, text, new, path, i))
     return entries
 
 
 def relabel_chapter(text: str, label: str) -> str:
     m = NUM_RE.match(text)
     if m:
-        return f"{label}{m.group(2)}{m.group(3)}"
+        return f"{label}.{m.group(3)}"
     return f"{label}. {text}"
 
 
@@ -215,32 +236,37 @@ def relabel_chapter(text: str, label: str) -> str:
 
 
 def plan_headings(lines, entry_at: dict[int, Entry], warnings: list, name: str):
-    """Return a Heading for every heading in lines, with its renumbered text."""
+    """Return a Heading for every heading in lines, with its renumbered text.
+
+    Numbered subheadings are recounted under their chapter ("8.1.") or
+    appendix ("G.1."). The number always gets a trailing dot.
+    """
     result: list[Heading] = []
-    chapter = None  # new chapter number while inside a numbered chapter
+    prefix = None  # new chapter number or appendix letter, while inside one
+    sub_re = NUM_RE  # how a numbered subheading looks in this chapter or appendix
     counters = [0] * 8
     for idx, level, text in iter_headings(lines):
         new = text
         if level == 1:
             entry = entry_at.get(idx)
-            chapter = None
+            prefix = None
             counters = [0] * 8
             if entry is not None:
                 new = entry.main_new if name == "main" else retitle(text, entry)
-                if entry.kind == "chapter":
-                    chapter = entry.label
-        elif chapter is not None:
-            m = NUM_RE.match(text)
+                prefix = entry.label
+                sub_re = NUM_RE if entry.kind == "chapter" else SUBNUM_RE
+        elif prefix is not None:
+            m = sub_re.match(text)
             if m:
                 counters[level] += 1
                 for deeper in range(level + 1, 8):
                     counters[deeper] = 0
-                parts = [chapter] + [str(counters[lv]) for lv in range(2, level + 1)]
-                if any(p == "0" for p in parts):
+                counts = [str(counters[lv]) for lv in range(2, level + 1)]
+                if "0" in counts:
                     warnings.append(
                         f"{name}: line {idx + 1}: heading level skipped before '{text}'"
                     )
-                new = f"{'.'.join(parts)}{m.group(2)}{m.group(3)}"
+                new = f"{'.'.join([prefix] + counts)}.{m.group(3)}"
         result.append(Heading(idx, level, text, new))
     return result
 
@@ -264,7 +290,8 @@ def build_plan(fas_dir: Path) -> Plan:
         plan.errors.append(f"Main file not found: {main_path}")
         return plan
 
-    texts: dict[Path, str] = {main_path: main_path.read_text(encoding="utf-8")}
+    texts: dict[Path, str] = {}
+    texts[main_path], plan.eols[main_path] = read_file(main_path, plan.warnings)
     main_lines = texts[main_path].split("\n")
     entries = parse_main(main_lines, fas_dir, plan.errors)
 
@@ -280,17 +307,12 @@ def build_plan(fas_dir: Path) -> Plan:
             )
         else:
             seen_files[e.path] = e.main_old
-            texts[e.path] = e.path.read_text(encoding="utf-8")
+            texts[e.path], plan.eols[e.path] = read_file(e.path, plan.warnings)
     if plan.errors:
         return plan
 
     # Headings, old and new, for every file.
-    main_tops = {i: t for i, lv, t in iter_headings(main_lines) if lv == 1}
-    main_entry_at, k = {}, 0
-    for i in sorted(main_tops):
-        if k < len(entries) and main_tops[i] == entries[k].main_old:
-            main_entry_at[i] = entries[k]
-            k += 1
+    main_entry_at = {e.main_idx: e for e in entries}
     # Chapters before the first numbered one (front matter) have no entry.
     headings: dict[Path, list[Heading]] = {
         main_path: plan_headings(main_lines, main_entry_at, plan.warnings, "main")
@@ -304,7 +326,7 @@ def build_plan(fas_dir: Path) -> Plan:
         headings[e.path] = plan_headings(lines, entry_at, plan.warnings, e.path.name)
         if first_h1 is None:
             plan.warnings.append(f"{e.path.name}: no top-level heading")
-        elif norm(headings[e.path][0].old) and e.kind == "chapter":
+        elif e.kind == "chapter":
             old_title = NUM_RE.sub(r"\3", e.main_old).strip()
             file_title = NUM_RE.sub(r"\3", headings[e.path][0].old).strip()
             if old_title != file_title:
@@ -326,52 +348,58 @@ def build_plan(fas_dir: Path) -> Plan:
     num_map: dict[str, set[str]] = {}
     for path, hs in headings.items():
         for h in hs:
-            mo, mn = NUM_RE.match(h.old), NUM_RE.match(h.new)
+            mo, mn = ANY_NUM_RE.match(h.old), ANY_NUM_RE.match(h.new)
             if mo and mn:
                 num_map.setdefault(mo.group(1), set()).add(mn.group(1))
     appx_map: dict[str, set[str]] = {}
     for e in entries:
         if e.kind == "appendix" and e.old_label:
             appx_map.setdefault(e.old_label, set()).add(e.label)
-    caption_map = build_caption_map(entries, texts, main_path, plan.warnings)
+    caption_maps = build_caption_maps(entries, texts)
 
     # Rewrite every file.
     for path, text in texts.items():
         new_text = rewrite_file(
             path, text, headings[path], entries, texts, headings, anchor_map,
-            by_old_slug, num_map, appx_map, caption_map, main_path, plan.warnings,
+            by_old_slug, num_map, appx_map, caption_maps, main_path, plan.warnings,
         )
         if new_text != text:
             plan.changes[path] = (text, new_text)
     return plan
 
 
-def build_caption_map(entries, texts, main_path, warnings):
-    """Map (kind, old chapter, seq) -> new chapter for captions defined in each chapter."""
-    cmap: dict[tuple, str] = {}
+def build_caption_maps(entries, texts):
+    """Find the Figure and Table captions defined in each numbered chapter file.
+
+    A caption takes the number of the chapter that contains it, whatever
+    number it is written with. Returns:
+      per_file: {file: {(kind, written chapter, seq): new chapter}}
+      shared:   the same map across all files, for references from other files
+      ambiguous: keys that are defined in more than one file
+    """
+    per_file: dict[Path, dict[tuple, str]] = {}
+    definers: dict[tuple, set[Path]] = {}
     for e in entries:
-        if e.path is None or e.kind != "chapter" or not e.old_label:
+        if e.path is None or e.kind != "chapter":
             continue
-        for ln, line in enumerate(texts[e.path].split("\n"), 1):
-            if line.startswith("|"):
+        fenced = False
+        for line in texts[e.path].split("\n"):
+            if FENCE_RE.match(line):
+                fenced = not fenced
+            if fenced or line.startswith("|"):
                 continue
             for m in CAPTION_DEF_RE.finditer(line):
-                kind, ch, seq = m.group(1), m.group(2), m.group(3)
-                if ch != e.old_label:
-                    warnings.append(
-                        f"{e.path.name}: line {ln}: caption '{kind} {ch}-{seq}' does "
-                        f"not match chapter {e.old_label}; left unchanged"
-                    )
-                    continue
-                key = (kind, ch, seq)
-                if key in cmap and cmap[key] != e.label:
-                    warnings.append(f"Caption '{kind} {ch}-{seq}' is defined twice")
-                cmap[key] = e.label
-    return cmap
+                key = (m.group(1), m.group(2), m.group(3))
+                per_file.setdefault(e.path, {})[key] = e.label
+                definers.setdefault(key, set()).add(e.path)
+    ambiguous = {k for k, files in definers.items() if len(files) > 1}
+    shared = {k: v for files in per_file.values() for k, v in files.items() if k not in ambiguous}
+    return per_file, shared, ambiguous
 
 
 def rewrite_file(path, text, hs, entries, texts, headings, anchor_map, by_old_slug,
-                 num_map, appx_map, caption_map, main_path, warnings):
+                 num_map, appx_map, caption_maps, main_path, warnings):
+    per_file, shared, ambiguous = caption_maps
     lines = text.split("\n")
     for h in hs:
         if h.new != h.old:
@@ -394,11 +422,9 @@ def rewrite_file(path, text, hs, entries, texts, headings, anchor_map, by_old_sl
             if not line_is_skipped(chunk, m.start()):
                 h = linked_heading(tfile, anchor)
                 if h and h.old != h.new and not APPX_RE.match(h.old):
-                    newnum = NUM_RE.match(h.new)
+                    newnum = ANY_NUM_RE.match(h.new)
                     if newnum and norm(m.group("text")) == norm(h.old):
-                        text_out = re.sub(
-                            r"\d+(?:\.\d+)*", newnum.group(1), m.group("text"), count=1
-                        )
+                        text_out = LABEL_RE.sub(newnum.group(1), m.group("text"), count=1)
             return f"[{text_out}]({new_target})"
 
         return LINK_RE.sub(sub, chunk)
@@ -417,7 +443,16 @@ def rewrite_file(path, text, hs, entries, texts, headings, anchor_map, by_old_sl
         def cap(m):
             if skip(m):
                 return m.group(0)
-            new = caption_map.get((m.group(1), m.group(3), m.group(4)))
+            key = (m.group(1), m.group(3), m.group(4))
+            new = per_file.get(path, {}).get(key)
+            if new is None and key in ambiguous:
+                warnings.append(
+                    f"{name}: '{m.group(1)} {m.group(3)}-{m.group(4)}' is defined in "
+                    f"more than one chapter; left unchanged"
+                )
+                return m.group(0)
+            if new is None:
+                new = shared.get(key)
             return f"{m.group(1)}{m.group(2)}{new}-{m.group(4)}" if new else m.group(0)
 
         def sec(m):
@@ -440,9 +475,13 @@ def rewrite_file(path, text, hs, entries, texts, headings, anchor_map, by_old_sl
         def app(m):
             if skip(m):
                 return m.group(0)
+            if m.group(3):  # "Appendix G.2": follow the subsection
+                targets = num_map.get(m.group(2) + m.group(3))
+                if targets and len(targets) == 1:
+                    return f"{m.group(1)}{next(iter(targets))}"
             targets = appx_map.get(m.group(2))
             if targets and len(targets) == 1:
-                return f"{m.group(1)}{next(iter(targets))}"
+                return f"{m.group(1)}{next(iter(targets))}{m.group(3) or ''}"
             return m.group(0)
 
         chunk = CAPTION_REF_RE.sub(cap, chunk)
@@ -531,8 +570,7 @@ def main(argv=None) -> int:
         return 2
 
     if args.write:
-        for path, (_, new) in plan.changes.items():
-            path.write_text(new, encoding="utf-8")
+        write_plan(plan)
         print(f"Updated {len(plan.changes)} file(s).")
         return 0
     show_diff(plan, args.fas_dir)

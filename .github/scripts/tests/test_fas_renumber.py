@@ -107,10 +107,15 @@ APP_A = "# Appendix A - Extra Stuff\n\nBody.\n"
 APP_B = "# Appendix B - More Stuff\n\nBody.\n"
 
 
-def write_tree(root: Path, main_text=MAIN_TEXT, **extra) -> Path:
+def put(path: Path, text: str, eol: str = "\n") -> None:
+    """Write text with the given line ending, as it would be on disk."""
+    path.write_bytes(text.replace("\n", eol).encode("utf-8"))
+
+
+def write_tree(root: Path, main_text=MAIN_TEXT, eol="\n", **extra) -> Path:
     fas = root / "fas"
     (fas / "chapters").mkdir(parents=True)
-    (fas / MAIN).write_text(main_text, encoding="utf-8")
+    put(fas / MAIN, main_text, eol)
     files = {
         "alpha.md": ALPHA,
         "beta.md": BETA,
@@ -120,7 +125,7 @@ def write_tree(root: Path, main_text=MAIN_TEXT, **extra) -> Path:
     }
     files.update(extra)
     for name, text in files.items():
-        (fas / "chapters" / name).write_text(text, encoding="utf-8")
+        put(fas / "chapters" / name, text, eol)
     return fas
 
 
@@ -132,8 +137,7 @@ def read(fas: Path, name: str = MAIN) -> str:
 def apply(fas: Path) -> fr.Plan:
     plan = fr.build_plan(fas)
     assert not plan.errors, plan.errors
-    for path, (_, new) in plan.changes.items():
-        path.write_text(new, encoding="utf-8")
+    fr.write_plan(plan)
     return plan
 
 
@@ -395,6 +399,98 @@ def test_inserting_an_appendix_shifts_letters(tree):
     assert "and Appendix A. |" in read(tree)
 
 
+APP_B_SUBS = (
+    "# Appendix B - More Stuff\n\n## B.1. First\n\n### B.1.1. Deep\n\n## B.2. Second\n"
+)
+
+
+def with_appendix_subsections(tree):
+    put(tree / "chapters" / "appendix-b-more-stuff.md", APP_B_SUBS)
+    gamma = tree / "chapters" / "gamma.md"
+    gamma.write_text(
+        gamma.read_text(encoding="utf-8").replace(
+            "## 4.2. Sub two",
+            "## 4.2. Sub two\n\nSee Appendix B.2 and [B.2. Second]"
+            "(appendix-b-more-stuff.md#b2-second) and Appendix B.",
+        ),
+        encoding="utf-8",
+    )
+    apply(tree)
+
+
+def test_appendix_subsections_follow_a_new_appendix(tree):
+    with_appendix_subsections(tree)
+    text = read(tree).replace(
+        "# Appendix B - More Stuff",
+        "# Appendix Z - Inserted\n\n[Read this chapter →](chapters/ins.md)\n\n# Appendix B - More Stuff",
+    )
+    (tree / MAIN).write_text(text, encoding="utf-8")
+    (tree / "chapters" / "ins.md").write_text("# Appendix Z - Inserted\n", encoding="utf-8")
+    apply(tree)
+    b = read(tree, "appendix-b-more-stuff.md")
+    for h in ["# Appendix C - More Stuff", "## C.1. First", "### C.1.1. Deep", "## C.2. Second"]:
+        assert h in b
+    gamma = read(tree, "gamma.md")
+    assert "See Appendix C.2 and" in gamma  # prose reference follows the subsection
+    assert "[C.2. Second](appendix-b-more-stuff.md#c2-second)" in gamma  # text and anchor
+    assert "and Appendix C." in gamma
+    assert fr.build_plan(tree).changes == {}
+
+
+def test_appendix_subsections_are_recounted(tree):
+    with_appendix_subsections(tree)
+    put(
+        tree / "chapters" / "appendix-b-more-stuff.md",
+        "# Appendix B - More Stuff\n\n## B.1. A\n\n## B.1. B\n\n### B.1.1. C\n\n## B.9. D\n",
+    )
+    apply(tree)
+    b = read(tree, "appendix-b-more-stuff.md")
+    for h in ["## B.1. A", "## B.2. B", "### B.2.1. C", "## B.3. D"]:
+        assert h in b
+
+
+def test_subsection_reference_follows_recount(tree):
+    with_appendix_subsections(tree)
+    put(
+        tree / "chapters" / "appendix-b-more-stuff.md",
+        # A contributor inserted "New" at the top and did not renumber the rest.
+        "# Appendix B - More Stuff\n\n## B.1. New\n\n## B.1. First\n\n## B.2. Second\n",
+    )
+    apply(tree)
+    assert "## B.3. Second" in read(tree, "appendix-b-more-stuff.md")
+    # "Second" was B.2 and is now B.3; the prose reference, link text and anchor follow.
+    gamma = read(tree, "gamma.md")
+    assert "See Appendix B.3 and" in gamma
+    assert "[B.3. Second](appendix-b-more-stuff.md#b3-second)" in gamma
+
+
+def test_trailing_dot_is_always_written(tree):
+    put(
+        tree / "chapters" / "appendix-b-more-stuff.md",
+        "# Appendix B - More Stuff\n\n## B.1 No dot\n\n### B.1.1 No dot either\n",
+    )
+    alpha = tree / "chapters" / "alpha.md"
+    alpha.write_text(
+        alpha.read_text(encoding="utf-8").replace("## 2.1. First", "## 2.1 First"),
+        encoding="utf-8",
+    )
+    apply(tree)
+    assert "## B.1. No dot" in read(tree, "appendix-b-more-stuff.md")
+    assert "### B.1.1. No dot either" in read(tree, "appendix-b-more-stuff.md")
+    assert "## 2.1. First" in read(tree, "alpha.md")
+
+
+def test_appendix_headings_are_not_taken_for_chapter_numbers(tree):
+    # Appendix subsections are not numbered like chapter sections, and vice versa.
+    put(
+        tree / "chapters" / "appendix-b-more-stuff.md",
+        "# Appendix B - More Stuff\n\n## 1. Digits\n\n## B.1. Letter\n",
+    )
+    apply(tree)
+    b = read(tree, "appendix-b-more-stuff.md")
+    assert "## 1. Digits" in b and "## B.1. Letter" in b
+
+
 def test_appendix_heading_without_letter_gets_one(tree):
     text = read(tree).replace("# Appendix B - More Stuff", "# Appendix - More Stuff")
     (tree / MAIN).write_text(text, encoding="utf-8")
@@ -406,15 +502,80 @@ def test_appendix_heading_without_letter_gets_one(tree):
 # Warnings and errors
 
 
-def test_mismatched_caption_is_reported_and_left_alone(tree):
-    (tree / "chapters" / "gamma.md").write_text(
-        GAMMA + "\nTable 9-1: Wrong chapter.\n", encoding="utf-8"
+def test_caption_takes_the_number_of_its_chapter(tree):
+    """A caption written with the wrong chapter number is corrected, not skipped."""
+    gamma = tree / "chapters" / "gamma.md"
+    gamma.write_text(
+        gamma.read_text(encoding="utf-8").replace(
+            "## 4.2. Sub two", "## 4.2. Sub two\n\n*Table 9-1: Wrong chapter.*\n\nSee Table 9-1."
+        ),
+        encoding="utf-8",
     )
-    plan = fr.build_plan(tree)
-    assert any("Table 9-1" in w and "does not match chapter 4" in w for w in plan.warnings)
+    plan = apply(tree)
+    assert plan.warnings == []
+    assert "*Table 4-1: Wrong chapter.*" in read(tree, "gamma.md")
+    assert "See Table 4-1." in read(tree, "gamma.md")
+
+
+def test_corrected_caption_follows_later_renumbering(tree):
+    gamma = tree / "chapters" / "gamma.md"
+    text = gamma.read_text(encoding="utf-8").replace(
+        "## 4.2. Sub two", "## 4.2. Sub two\n\n*Table 9-1: Wrong chapter.*"
+    )
+    gamma.write_text(text, encoding="utf-8")
+    apply(tree)
     insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
     apply(tree)
-    assert "Table 9-1: Wrong chapter." in read(tree, "gamma.md")
+    assert "*Table 5-1: Wrong chapter.*" in read(tree, "gamma.md")
+
+
+def test_reference_from_another_file_follows_the_corrected_caption(tree):
+    gamma = tree / "chapters" / "gamma.md"
+    gamma.write_text(
+        gamma.read_text(encoding="utf-8").replace(
+            "## 4.2. Sub two", "## 4.2. Sub two\n\n*Table 9-1: Wrong chapter.*"
+        ),
+        encoding="utf-8",
+    )
+    alpha = tree / "chapters" / "alpha.md"
+    alpha.write_text(
+        alpha.read_text(encoding="utf-8").replace("Text.", "See Table 9-1.", 1),
+        encoding="utf-8",
+    )
+    apply(tree)
+    assert "See Table 4-1." in read(tree, "alpha.md")
+
+
+def test_caption_defined_in_two_chapters_is_ambiguous_from_outside(tree):
+    for name, ch in (("alpha.md", "2"), ("gamma.md", "4")):
+        path = tree / "chapters" / name
+        path.write_text(
+            path.read_text(encoding="utf-8") + "\n*Table 7-1: Same key.*\n", encoding="utf-8"
+        )
+    beta = tree / "chapters" / "beta.md"
+    beta.write_text(
+        beta.read_text(encoding="utf-8").replace("See Section 2.1", "See Table 7-1 and Section 2.1", 1),
+        encoding="utf-8",
+    )
+    plan = fr.build_plan(tree)
+    assert any("Table 7-1" in w and "more than one chapter" in w for w in plan.warnings)
+    apply(tree)
+    # Each chapter corrects its own caption; the outside reference is left alone.
+    assert "*Table 2-1: Same key.*" in read(tree, "alpha.md")
+    assert "*Table 4-1: Same key.*" in read(tree, "gamma.md")
+    assert "See Table 7-1 and Section 2.1" in read(tree, "beta.md")
+
+
+def test_captions_in_code_and_tables_are_ignored(tree):
+    gamma = tree / "chapters" / "gamma.md"
+    gamma.write_text(
+        gamma.read_text(encoding="utf-8")
+        + "\n```\nFigure 9-1: in code\n```\n\n| Table 9-1: in a table |\n",
+        encoding="utf-8",
+    )
+    apply(tree)
+    assert "Figure 9-1: in code" in read(tree, "gamma.md")
+    assert "| Table 9-1: in a table |" in read(tree, "gamma.md")
 
 
 def test_dangling_section_reference_warns(tree):
@@ -508,3 +669,53 @@ def test_cli_error_exits_2_and_writes_nothing(tree, capsys):
 def test_write_and_check_are_mutually_exclusive(tree):
     with pytest.raises(SystemExit):
         fr.main(["--fas-dir", str(tree), "--write", "--check"])
+
+
+# --------------------------------------------------------------------------
+# Line endings
+
+
+def raw(fas: Path, name: str = MAIN) -> bytes:
+    path = fas / name if name == MAIN else fas / "chapters" / name
+    return path.read_bytes()
+
+
+def test_crlf_files_are_not_rewritten_when_nothing_changes(tmp_path):
+    fas = write_tree(tmp_path, eol="\r\n")
+    apply(fas)
+    before = {n: raw(fas, n) for n in ("alpha.md", "beta.md", MAIN)}
+    plan = fr.build_plan(fas)
+    assert plan.changes == {}
+    assert {n: raw(fas, n) for n in before} == before
+
+
+def test_crlf_is_preserved_when_renumbering(tmp_path):
+    fas = write_tree(tmp_path, eol="\r\n")
+    apply(fas)
+    text = (fas / MAIN).read_bytes().decode("utf-8")
+    stub = "# New\r\n\r\n[Read this chapter →](chapters/new.md)\r\n\r\n"
+    (fas / MAIN).write_bytes(
+        text.replace("# 3. Beta\r\n", stub + "# 3. Beta\r\n", 1).encode("utf-8")
+    )
+    put(fas / "chapters" / "new.md", "# New\n", "\r\n")
+    apply(fas)
+    for name in ("alpha.md", "beta.md", "gamma.md", "new.md", MAIN):
+        data = raw(fas, name)
+        assert data.count(b"\n") == data.count(b"\r\n"), f"{name} has a bare LF"
+    assert b"# 4. Beta" in raw(fas, "beta.md")
+    # Navigation inserted into the new file uses the file's own line ending.
+    assert raw(fas, "new.md").startswith("[← 2. Alpha](alpha.md)".encode("utf-8"))
+
+
+def test_lf_files_stay_lf(tree):
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    apply(tree)
+    assert b"\r" not in raw(tree, "beta.md") and b"\r" not in raw(tree)
+
+
+def test_mixed_line_endings_warn(tmp_path):
+    fas = write_tree(tmp_path)
+    path = fas / "chapters" / "alpha.md"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n", 3))
+    plan = fr.build_plan(fas)
+    assert any("alpha.md" in w and "mixed line endings" in w for w in plan.warnings)
