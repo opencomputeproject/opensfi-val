@@ -1,0 +1,52 @@
+# Checks that the chapter, section, and appendix numbers in docs/fas match the
+# order of the chapters, and comments on the pull request if they do not.
+# The check is in .github/scripts/fas_numbering_check.py.
+#
+# This uses pull_request_target so it can comment on pull requests from forks.
+# It runs the script from the base branch and reads the pull request's
+# docs/fas files only as data. It never runs anything from the pull request,
+# so the write token is not exposed to untrusted code.
+
+name: "Docs: FAS numbering"
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: docs-fas-numbering-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  numbering:
+    name: Numbering is consistent
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the check script from the base branch
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+          path: base
+
+      - name: Check out the pull request's spec files, as data only
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: docs/fas
+          persist-credentials: false
+          path: pr
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the numbering
+        run: python base/.github/scripts/fas_numbering_check.py --fas-dir pr/docs/fas
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

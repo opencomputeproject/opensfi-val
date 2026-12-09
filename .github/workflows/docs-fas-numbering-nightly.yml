@@ -1,0 +1,37 @@
+# Checks every night that the chapter, section, and appendix numbers in
+# docs/fas on main match the order of the chapters. It catches drift that
+# reached main without a pull request check, for example a change merged
+# before the PR check existed. The check is .github/scripts/fas_renumber.py.
+#
+# Scheduled runs use the default branch. The run can also be started by hand
+# from the Actions tab (workflow_dispatch). It reads only this repository's
+# own files and posts nothing, so it needs no write token.
+#
+# GitHub turns scheduled workflows off after 60 days without repository
+# activity. A failed run emails the person who last edited the cron line.
+
+name: "Docs: FAS numbering (nightly)"
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  numbering:
+    name: Numbering is consistent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the numbering
+        run: python -I .github/scripts/fas_renumber.py --check
