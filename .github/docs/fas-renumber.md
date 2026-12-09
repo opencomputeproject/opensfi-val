@@ -4,6 +4,19 @@
 numbers in the openSFI FAS Markdown (`docs/fas/`) consistent. Use it whenever
 you add, remove, or reorder a chapter or appendix.
 
+## Quick start
+
+From the repository root. You need Python 3 and nothing else.
+
+```bash
+python3 .github/scripts/fas_renumber.py          # 1. see what would change
+python3 .github/scripts/fas_renumber.py --write  # 2. apply it
+python3 .github/scripts/fas_renumber.py --check  # 3. confirm: prints "Numbering is consistent."
+```
+
+Then review `git diff` and commit. If step 3 prints anything else, see
+[Expected output](#expected-output).
+
 ## Why it exists
 
 The FAS is split into a main file and one file per chapter. The numbers are
@@ -80,6 +93,68 @@ python3 .github/scripts/fas_renumber.py --check    # exit 1 if anything would ch
 **Exit status:** `0` when it succeeded (or, with `--check`, nothing would
 change), `1` with `--check` when something would change, `2` when it found an
 error and wrote nothing.
+
+### Expected output
+
+The diff goes to standard output. Warnings, errors, and the
+`N file(s) would change.` summary go to standard error.
+
+**Nothing to do.** Exit status 0.
+
+```text
+$ python3 .github/scripts/fas_renumber.py
+Numbering is consistent.
+```
+
+**Dry run after adding a chapter.** It prints a unified diff, then the
+summary. Exit status 0. With `--check` the output is the same but the exit
+status is 1.
+
+```text
+$ python3 .github/scripts/fas_renumber.py
+--- a/open_silicon_firmware_interface_openSFI_specification.md
++++ b/open_silicon_firmware_interface_openSFI_specification.md
+@@ -132,31 +132,31 @@
+-# Data Classification
++# 8. Data Classification
+ 
+ [Read this chapter →](chapters/data-classification.md)
+ 
+-# 8. API Definition
++# 9. API Definition
+...
+10 file(s) would change.
+```
+
+The diff covers every file that changes. Adding one chapter in the middle of
+the current spec changes 10 files: the main file, and the navigation, headings,
+anchors, and captions of the later chapters.
+
+**Applying it.** Exit status 0. Run `--check` afterwards to confirm.
+
+```text
+$ python3 .github/scripts/fas_renumber.py --write
+Updated 10 file(s).
+$ python3 .github/scripts/fas_renumber.py --check
+Numbering is consistent.
+```
+
+**A warning.** The script still runs and shows the diff. It lists what it
+cannot fix, so fix it by hand.
+
+```text
+warning: new.md: 'Section 99.1' does not match any heading number
+```
+
+**An error.** Nothing is written. Exit status 2.
+
+```text
+error: Chapter file not found for 'New Chapter': /path/to/docs/fas/chapters/new.md
+```
+
+In the version history table the script changes link anchors only, never the
+wording. For example `[Section 8.2](…#82-…)` keeps its text and gets the new
+anchor, so the link still works. That is expected.
 
 ### Adding a chapter
 
@@ -201,5 +276,8 @@ Errors are printed and the script exits with status 2 without writing anything:
 - A reference to a number in prose is rewritten only if it uses the words
   `Chapter`, `Section`, `Figure`, `Table`, or `Appendix`, followed by the
   number.
-- The script is not yet run by CI. Run it by hand before opening a pull
-  request.
+- Pull requests are checked by the `Docs: FAS numbering` workflow (see the
+  [workflows overview](../workflows/README.md)). It fails and comments if the
+  numbering is stale, but it does not fix anything. You run the script.
+- `main` is also checked every night by `Docs: FAS numbering (nightly)`. It
+  runs `--check` and fails if the numbering has drifted. Fix it the same way.

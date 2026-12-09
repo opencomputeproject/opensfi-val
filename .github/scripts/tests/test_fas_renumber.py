@@ -666,6 +666,25 @@ def test_cli_error_exits_2_and_writes_nothing(tree, capsys):
     assert "# 4. Gamma" in read(tree)
 
 
+def test_help_explains_usage_output_and_exit_status(capsys):
+    with pytest.raises(SystemExit) as e:
+        fr.main(["--help"])
+    assert e.value.code == 0
+    text = capsys.readouterr().out
+    for expected in ("--write", "--check", "--fas-dir", "exit status", "standard error",
+                     "Numbering is consistent.", ".github/docs/fas-renumber.md"):
+        assert expected in text
+
+
+def test_guide_quotes_the_messages_the_script_prints():
+    """The guide shows the script's real output, so it must not drift from it."""
+    guide = (Path(__file__).resolve().parents[2] / "docs" / "fas-renumber.md").read_text(
+        encoding="utf-8"
+    )
+    for message in ("Numbering is consistent.", "file(s) would change.", "Updated ", "error: "):
+        assert message in guide
+
+
 def test_write_and_check_are_mutually_exclusive(tree):
     with pytest.raises(SystemExit):
         fr.main(["--fas-dir", str(tree), "--write", "--check"])
@@ -719,3 +738,57 @@ def test_mixed_line_endings_warn(tmp_path):
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n", 3))
     plan = fr.build_plan(fas)
     assert any("alpha.md" in w and "mixed line endings" in w for w in plan.warnings)
+
+
+# --------------------------------------------------------------------------
+# Files outside the spec directory (the check reads untrusted pull requests)
+
+
+def test_link_to_a_file_outside_the_spec_directory_is_an_error(tmp_path):
+    outside = tmp_path / "secret.md"
+    outside.write_text("# Secret\n", encoding="utf-8")
+    fas = write_tree(tmp_path)
+    text = read(fas).replace("chapters/gamma.md", "../secret.md")
+    (fas / MAIN).write_text(text, encoding="utf-8")
+    plan = fr.build_plan(fas)
+    assert any("outside the spec directory" in e for e in plan.errors)
+    assert plan.changes == {}
+
+
+def test_symlink_to_a_file_outside_the_spec_directory_is_an_error(tmp_path):
+    outside = tmp_path / "secret.md"
+    outside.write_text("# 4. Secret\n", encoding="utf-8")
+    fas = write_tree(tmp_path)
+    gamma = fas / "chapters" / "gamma.md"
+    gamma.unlink()
+    gamma.symlink_to(outside)
+    plan = fr.build_plan(fas)
+    assert any("outside the spec directory" in e for e in plan.errors)
+    assert plan.changes == {}
+
+
+def test_main_file_symlinked_outside_is_an_error(tmp_path):
+    outside = tmp_path / "main.md"
+    outside.write_text(MAIN_TEXT, encoding="utf-8")
+    fas = write_tree(tmp_path)
+    (fas / MAIN).unlink()
+    (fas / MAIN).symlink_to(outside)
+    plan = fr.build_plan(fas)
+    assert any("main file" in e for e in plan.errors)
+
+
+def test_symlink_inside_the_spec_directory_is_allowed(tmp_path):
+    fas = write_tree(tmp_path)
+    real = fas / "chapters" / "gamma.md"
+    moved = fas / "gamma-real.md"
+    real.rename(moved)
+    real.symlink_to(moved)
+    assert fr.build_plan(fas).errors == []
+
+
+def test_diff_text_matches_the_changes(tree):
+    insert_chapter(tree, "3. Beta", "# New", "n.md", "# New\n")
+    plan = fr.build_plan(tree)
+    diff = fr.diff_text(plan, tree)
+    assert "--- a/chapters/gamma.md" in diff and "+++ b/chapters/gamma.md" in diff
+    assert "+# 5. Gamma" in diff or "+## 5.1. Sub" in diff

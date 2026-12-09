@@ -289,6 +289,9 @@ def build_plan(fas_dir: Path) -> Plan:
     if not main_path.is_file():
         plan.errors.append(f"Main file not found: {main_path}")
         return plan
+    if not main_path.resolve().is_relative_to(fas_dir):
+        plan.errors.append("The main file is a link to a file outside the spec directory")
+        return plan
 
     texts: dict[Path, str] = {}
     texts[main_path], plan.eols[main_path] = read_file(main_path, plan.warnings)
@@ -299,7 +302,13 @@ def build_plan(fas_dir: Path) -> Plan:
     for e in entries:
         if e.path is None:
             continue
-        if not e.path.is_file():
+        if not e.path.is_relative_to(fas_dir):
+            # The check reads files from pull requests, so never follow a link
+            # or a symlink out of the spec directory.
+            plan.errors.append(
+                f"Chapter file for '{e.main_old}' is outside the spec directory: {e.path.name}"
+            )
+        elif not e.path.is_file():
             plan.errors.append(f"Chapter file not found for '{e.main_old}': {e.path}")
         elif e.path in seen_files:
             plan.errors.append(
@@ -539,10 +548,12 @@ def set_navigation(body, path, entry, entries, main_path):
 # Command line
 
 
-def show_diff(plan: Plan, fas_dir: Path) -> None:
+def diff_text(plan: Plan, fas_dir: Path) -> str:
+    """The changes in the plan as a unified diff, with paths relative to fas_dir."""
+    out = []
     for path, (old, new) in plan.changes.items():
         rel = path.relative_to(fas_dir.resolve()).as_posix()
-        sys.stdout.writelines(
+        out.extend(
             difflib.unified_diff(
                 old.splitlines(keepends=True),
                 new.splitlines(keepends=True),
@@ -550,11 +561,40 @@ def show_diff(plan: Plan, fas_dir: Path) -> None:
                 f"b/{rel}",
             )
         )
+    return "".join(out)
+
+
+def show_diff(plan: Plan, fas_dir: Path) -> None:
+    sys.stdout.write(diff_text(plan, fas_dir))
+
+
+HELP_EPILOG = """\
+examples (run from the repository root):
+  python3 .github/scripts/fas_renumber.py            show a diff, change nothing
+  python3 .github/scripts/fas_renumber.py --write    apply the changes
+  python3 .github/scripts/fas_renumber.py --check    exit 1 if anything would change
+
+output:
+  The diff goes to standard output. Warnings, errors, and the
+  "N file(s) would change." summary go to standard error.
+  "Numbering is consistent." means there is nothing to do.
+
+exit status:
+  0  nothing to do, or the changes were shown or written
+  1  --check found changes that would be made
+  2  an error was found; nothing was written
+
+See .github/docs/fas-renumber.md for the full guide.
+"""
 
 
 def main(argv=None) -> int:
     default_dir = Path(__file__).resolve().parents[2] / "docs" / "fas"
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("--fas-dir", type=Path, default=default_dir, help="docs/fas directory")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="apply the changes")
