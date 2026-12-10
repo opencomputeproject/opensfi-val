@@ -1,6 +1,6 @@
-[← 12. Standards Alignment](standards-alignment.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#13-governance) | [Appendix A PascalCase Naming Convention (with Capitalized Acronyms) →](appendix-a-pascalcase-naming-convention.md)
+[← 13. Standards Alignment](standards-alignment.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#14-governance) | [Appendix A PascalCase Naming Convention (with Capitalized Acronyms) →](appendix-a-pascalcase-naming-convention.md)
 
-# 13. Governance
+# 14. Governance
 
 The openSFI specification is governed and maintained under the OCP
 Platform Firmware (OPF) Project, with active contributions from AMD,
@@ -11,4 +11,4 @@ version control by stakeholders.
 
 ---
 
-[← 12. Standards Alignment](standards-alignment.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#13-governance) | [Appendix A PascalCase Naming Convention (with Capitalized Acronyms) →](appendix-a-pascalcase-naming-convention.md)
+[← 13. Standards Alignment](standards-alignment.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#14-governance) | [Appendix A PascalCase Naming Convention (with Capitalized Acronyms) →](appendix-a-pascalcase-naming-convention.md)

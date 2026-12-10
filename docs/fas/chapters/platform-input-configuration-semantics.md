@@ -1,6 +1,6 @@
-[← 10. Initialization Stages](initialization-stages.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#11-platform-input-configuration-semantics) | [12. Standards Alignment →](standards-alignment.md)
+[← 11. Initialization Stages](initialization-stages.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#12-platform-input-configuration-semantics) | [13. Standards Alignment →](standards-alignment.md)
 
-# 11. Platform Input Configuration Semantics
+# 12. Platform Input Configuration Semantics
 
 The openSFI interface defines a standardized contract between platform
 firmware and silicon-specific initialization logic. As part of this
@@ -12,7 +12,7 @@ exchanged.
 This chapter outlines the principles for defining, documenting, and
 handling these structures.
 
-## 11.1. Purpose and Scope
+## 12.1. Purpose and Scope
 
 Each stage of silicon initialization or runtime operation may require
 a distinct set of input arguments and may produce unique output
@@ -24,7 +24,7 @@ vendor’s implementation.
 This allows for maximum flexibility while maintaining standardization
 at the API boundary.
 
-## 11.2. Vendor Responsibility for Schema Definition
+## 12.2. Vendor Responsibility for Schema Definition
 
 - Each silicon vendor is responsible for defining the per-stage
   structures used for input and output.
@@ -39,7 +39,7 @@ at the API boundary.
 - These definitions must remain stable for any given StageID to
   preserve interoperability.
 
-## 11.3. Format of Input and Output Structures
+## 12.3. Format of Input and Output Structures
 
 - The Input and Output pointers passed to openSFI APIs are expected to
   reference native binary structures, laid out per the vendor-defined
@@ -55,7 +55,7 @@ at the API boundary.
 > data for secondary consumers (e.g., µCs, test harnesses etc.), but
 > this is outside the scope of the openSFI interface.
 
-## 11.4. Relationship to UPCI
+## 12.4. Relationship to UPCI
 
 The Unified Platform Configuration Interface (UPCI) may eventually
 serve as a governing mechanism for schema compatibility across layers
@@ -70,7 +70,7 @@ and tools. However, for the purposes of openSFI v0.3:
 Future versions (v0.5+) may define optional annotations or UPCI
 linkages, but these are not part of the current release.
 
-## 11.5. Error Handling for Memory Allocation
+## 12.5. Error Handling for Memory Allocation
 
 Given the lack of dynamic schema introspection, it is the host
 firmware’s responsibility to allocate appropriate memory for the
@@ -85,7 +85,7 @@ query memory requirements in a vendor-defined way. This provision
 remains provisional and may be deprecated in a future revision of the
 specification should it prove unnecessary.
 
-## 11.6. Post DRAM Initialization Memory Availability
+## 12.6. Post DRAM Initialization Memory Availability
 
 It is expected that once the host firmware reaches the stage *after*
 DRAM initialization (e.g., SFI_STAGE_MEM_INIT and beyond), it has
@@ -102,4 +102,4 @@ the current hardware configuration.
 
 ---
 
-[← 10. Initialization Stages](initialization-stages.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#11-platform-input-configuration-semantics) | [12. Standards Alignment →](standards-alignment.md)
+[← 11. Initialization Stages](initialization-stages.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#12-platform-input-configuration-semantics) | [13. Standards Alignment →](standards-alignment.md)

@@ -1,4 +1,4 @@
-[← 13. Governance](governance.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#appendix-a-pascalcase-naming-convention-with-capitalized-acronyms) | [Appendix B - Clarifying Notes →](appendix-b-clarifying-notes.md)
+[← 14. Governance](governance.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#appendix-a-pascalcase-naming-convention-with-capitalized-acronyms) | [Appendix B - Clarifying Notes →](appendix-b-clarifying-notes.md)
 
 # Appendix A PascalCase Naming Convention (with Capitalized Acronyms)
 
@@ -139,4 +139,4 @@ codebase.
 
 ---
 
-[← 13. Governance](governance.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#appendix-a-pascalcase-naming-convention-with-capitalized-acronyms) | [Appendix B - Clarifying Notes →](appendix-b-clarifying-notes.md)
+[← 14. Governance](governance.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#appendix-a-pascalcase-naming-convention-with-capitalized-acronyms) | [Appendix B - Clarifying Notes →](appendix-b-clarifying-notes.md)
