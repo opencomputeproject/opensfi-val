@@ -150,9 +150,50 @@ This model ensures that platform state is explicit, inspectable, and
 portable, and prevents the introduction of implicit or opaque state
 within silicon implementations.
 
-### 9.4.1. XFERLIST_SMBIOS_RECORD
+## 9.5. Firmware Handoff Transfer List
 
-### 9.4.2. XFERLIST_BOOT_MODE
+Some openSFI APIs use a Firmware Handoff Transfer List as a container to hold a list of variable length input and output data structures. The Firmware Handle Transfer List and standard Transfer Entries are defined in the Firmware Handoff Specification (1. Introduction — Firmware Handoff 2.0 documentation ).
+
+Such usage is noted for the parameters which use it. openSFI behaves as described in the Firmware Handoff Specification, except as noted in this section:
+
+- All Transfer Entries which are specific to a SoC-family must lie within the range 0x2000 - 0x2fff.
+
+- All Transfer Entries which are specific to the openSFI specification must lie within the range 0x1000-0x1fff and must be recorded in this specification.
+
+- Transfer Entries may be modified, removed or added by the host firmware between openSFI phases.
+
+The following sections describe Firmware Handoff Transfer Entries which are unique to the openSFI specification. All openSFI-defined Transfer Entries in this specification have tag_ids which are in the range reserved for the openSFI specification.
+
+Most records in the Transfer Entry list will be defined from other industry specifications (such as DMTF or UEFI). For those, the openSFI specification will refer to those specifications with record inclusion in the appendix for ease of reference. Firmware shall be written in accordance with the industry specification.
+
+### 9.5.1. XFERLIST_SMBIOS_RECORD
+
+TBD
+
+### 9.5.2. XFERLIST_BOOT_MODE
+
+The Boot Mode is defined in the UEFI PI Specification. This entry type encapsulates the boot mode, of which there must be no more than one in the Firmware Handoff Transfer List. The Boot Mode indicates the purpose for which power was applied to the platform. The Boot Mode enumerated values are described in the UEFI Platform Initialization specification. For more information on Boot Mode usage, see Appendix G.2
+
+| Field     | Size (bytes) | Offset (bytes) | Description |
+|:----------|:-------------|:---------------|:------------|
+| tag_id    | 0x3          | 0x0            | The tag_id field must be set to 0x1001. |
+| hdr_size  | 0x1          | 0x3            | The size of this entry header in bytes must be set to 8. |
+| data_size | 0x4          | 0x4            | The size of the boot mode in bytes must be set to 4. |
+| boot_mode | 0x04         | hdr_size       | Enumerated value that indicates the current platform boot mode. |
+
+### 9.5.3. XFERLIST_LOG
+
+This entry type holds one portion of the event log. The event log is created in sections. When one transfer list entry becomes full, a new transfer list entry is created. The event log is cleared after a platform reset.
+
+Each transfer entry has an instance identifier which indicates its order in the boot process. When a new event log transfer entry is created, this number is incremented and placed in the instance field. The event_log buffer is initialized to all zeroes. New event log entries are UTF-8 strings that are appended to the event_log string. If there is no space for the event log entry, then a new event log transfer entry is created. The size of a new transfer entry is implementation specific but must be larger than the size of the header.
+
+| Field     | Size (bytes)    | Offset (bytes) | Description |
+|:----------|:----------------|:---------------|:------------|
+| tag_id    | 0x3             | 0x0            | The tag_id field must be set to 0x1002. |
+| hdr_size  | 0x1             | 0x3            | The size of this entry header in bytes must be set to 8. |
+| data_size | 0x4             | 0x4            | The size of the event log in bytes + sizeof(instance) |
+| instance  | 0x4             | hdr_size       | Indicates the relative order of the transfer entry event log buffers, starting with 0. New event log entries must be added to the event log transfer entry with the highest value. |
+| event_log | data_size - 0x4 | hdr_size + 0x4 | Holds a null-terminated UTF-8 encoded string. New event log entries are appended to the end of the UTF-8 encoded string. This buffer must be initialized to all zeroes upon allocation. |
 
 ---
 
