@@ -1,6 +1,6 @@
-[← 9. openSFI Execution Model and Boot Flow](opensfi-execution-model-and-boot-flow.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#10-initialization-stages) | [11. Platform Input Configuration Semantics →](platform-input-configuration-semantics.md)
+[← 10. openSFI Execution Model and Boot Flow](opensfi-execution-model-and-boot-flow.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#11-initialization-stages) | [12. Platform Input Configuration Semantics →](platform-input-configuration-semantics.md)
 
-# 10. Initialization Stages
+# 11. Initialization Stages
 
 Each of the following stages represent a discrete steps in silicon
 bring-up:
@@ -32,7 +32,7 @@ will be defined in openSFI v0.5, starting with alignment across x86
 vendors (AMD, Intel) and extending to additional architectures (e.g.,
 ARM) in future revisions (v1.0+).
 
-## 10.1. SFI_INIT_STAGE_LIB_INIT - Library Initialization Metadata Query Stage
+## 11.1. SFI_INIT_STAGE_LIB_INIT - Library Initialization Metadata Query Stage
 
 This ***optional*** stage enables host firmware to query metadata about
 the VAL implementation, including memory sizing recommendations for
@@ -86,7 +86,7 @@ initialization stages.
 - This stage is optional and may be deprecated in v0.5+ if proven
   unnecessary.
 
-## 10.2. Stage Execution Order Manifest (Normative)
+## 11.2. Stage Execution Order Manifest (Normative)
 
 The numeric values of INIT_STAGES are identifiers, not an execution
 sequence. The host firmware determines execution order per SoC by
@@ -135,4 +135,4 @@ Requirements
 
 ---
 
-[← 9. openSFI Execution Model and Boot Flow](opensfi-execution-model-and-boot-flow.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#10-initialization-stages) | [11. Platform Input Configuration Semantics →](platform-input-configuration-semantics.md)
+[← 10. openSFI Execution Model and Boot Flow](opensfi-execution-model-and-boot-flow.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#11-initialization-stages) | [12. Platform Input Configuration Semantics →](platform-input-configuration-semantics.md)

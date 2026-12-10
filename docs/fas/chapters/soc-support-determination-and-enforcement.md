@@ -1,4 +1,4 @@
-[← 6. Architecture Overview](architecture-overview.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#7-soc-support-determination-and-enforcement) | [8. API Definition →](api-definition.md)
+[← 6. Architecture Overview](architecture-overview.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#7-soc-support-determination-and-enforcement) | [8. Data Classification →](data-classification.md)
 
 # 7. SoC Support Determination and Enforcement
 
@@ -82,4 +82,4 @@ if openSFI is not supported on the active, installed SoC.*
 
 ---
 
-[← 6. Architecture Overview](architecture-overview.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#7-soc-support-determination-and-enforcement) | [8. API Definition →](api-definition.md)
+[← 6. Architecture Overview](architecture-overview.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#7-soc-support-determination-and-enforcement) | [8. Data Classification →](data-classification.md)

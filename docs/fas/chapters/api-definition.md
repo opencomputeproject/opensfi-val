@@ -1,6 +1,6 @@
-[← 7. SoC Support Determination and Enforcement](soc-support-determination-and-enforcement.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#8-api-definition) | [9. openSFI Execution Model and Boot Flow →](opensfi-execution-model-and-boot-flow.md)
+[← 8. Data Classification](data-classification.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#9-api-definition) | [10. openSFI Execution Model and Boot Flow →](opensfi-execution-model-and-boot-flow.md)
 
-# 8. API Definition
+# 9. API Definition
 
 The openSFI interface defines two core APIs to separate early boot-time
 silicon initialization from post-boot lifecycle operations.
@@ -12,7 +12,7 @@ For a detailed explanation of the VAL concept, and implementation
 formats, see **[Appendix E - Abstraction Layer (Defined Interface
 Spec)](appendix-e-abstraction-layer.md#appendix-e---abstraction-layer-defined-interface-spec).**
 
-## 8.1. InitializeSilicon()
+## 9.1. InitializeSilicon()
 
 This API is the entry point for silicon initialization during platform
 boot stages.
@@ -45,7 +45,7 @@ InitializeSilicon (
 | zero     | Success                     |
 | non-zero | Error (error codes **TBD**) |
 
-## 8.2. ExecutePostSiliconInitOp()
+## 9.2. ExecutePostSiliconInitOp()
 
 This API is used for executing operations on silicon
 post-initialization.
@@ -94,7 +94,7 @@ initialization completes but before OS handoff, or both. This
 ambiguity is expected to be resolved in v0.5+, along with a more
 definitive API contract.
 
-## 8.3. HostFWMain()
+## 9.3. HostFWMain()
 
 This API defines the signature for the host firmware main entry point
 to be called following the Vendor-Owned Early
@@ -120,7 +120,7 @@ HostFWMain (
 
 - None
 
-## 8.4. Library Model, State, and Ownership
+## 9.4. Library Model, State, and Ownership
 
 openSFI APIs are intended to be consumed as statically linked libraries
 integrated into the host firmware image. From the perspective of the
@@ -150,10 +150,10 @@ This model ensures that platform state is explicit, inspectable, and
 portable, and prevents the introduction of implicit or opaque state
 within silicon implementations.
 
-### 8.4.1. XFERLIST_SMBIOS_RECORD
+### 9.4.1. XFERLIST_SMBIOS_RECORD
 
-### 8.4.2. XFERLIST_BOOT_MODE
+### 9.4.2. XFERLIST_BOOT_MODE
 
 ---
 
-[← 7. SoC Support Determination and Enforcement](soc-support-determination-and-enforcement.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#8-api-definition) | [9. openSFI Execution Model and Boot Flow →](opensfi-execution-model-and-boot-flow.md)
+[← 8. Data Classification](data-classification.md) | [↑ Back to the specification](../open_silicon_firmware_interface_openSFI_specification.md#9-api-definition) | [10. openSFI Execution Model and Boot Flow →](opensfi-execution-model-and-boot-flow.md)
