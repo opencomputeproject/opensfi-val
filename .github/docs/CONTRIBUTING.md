@@ -103,3 +103,9 @@ Fix any failure by renaming the branch or editing the title or
 description. The check runs again automatically when you edit the title or
 description. After
 renaming a branch, open a new pull request from it.
+
+## FAS numbering
+
+If you add, remove, or reorder a chapter, appendix, or section in
+`docs/fas/`, run `python3 .github/scripts/fas_renumber.py --write` and commit
+the result. See the [numbering script guide](fas-renumber.md).
