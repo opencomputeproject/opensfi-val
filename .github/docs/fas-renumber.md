@@ -276,8 +276,5 @@ Errors are printed and the script exits with status 2 without writing anything:
 - A reference to a number in prose is rewritten only if it uses the words
   `Chapter`, `Section`, `Figure`, `Table`, or `Appendix`, followed by the
   number.
-- Pull requests are checked by the `Docs: FAS numbering` workflow (see the
-  [workflows overview](../workflows/README.md)). It fails and comments if the
-  numbering is stale, but it does not fix anything. You run the script.
-- `main` is also checked every night by `Docs: FAS numbering (nightly)`. It
-  runs `--check` and fails if the numbering has drifted. Fix it the same way.
+- Nothing checks the numbering automatically. Run `--check` before you open a
+  pull request, and run `--write` to fix any problem it reports.
